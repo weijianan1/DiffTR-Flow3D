@@ -41,6 +41,13 @@ def get_graph_feature(x, k=16, idx=None):
 
 
 class PointNet(nn.Module):
+    """
+    Alternative backbone for feature extraction (Eq. 7).
+    Uses a simple stack of five Conv1d layers to map raw 3D coordinates
+    to a high-dimensional feature representation without neighborhood graph
+    construction. Suitable when memory is constrained or global context
+    is preferred over local topology.
+    """
     def __init__(self, output_channels=128):
         super(PointNet, self).__init__()
         self.outchannel = output_channels
@@ -129,6 +136,12 @@ class DGCNN(nn.Module):
 
 
 class MLP(nn.Module):
+    """
+    Minimal two-layer MLP backbone for lightweight feature extraction.
+    Projects 3D coordinates directly to the feature dimension using two
+    Conv1d layers with LeakyReLU activations. Used when a very small
+    memory footprint is required.
+    """
     def __init__(self, output_channels=128):
         super(MLP, self).__init__()
         self.outchannel = output_channels

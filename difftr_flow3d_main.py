@@ -252,7 +252,7 @@ class Trainer(object):
                 start_points = pcs[:, 0]
                 points_list = [start_points]
                 
-                # [Paper: Multi-frame] "We... perform a fast test-time training on a machine learning model to capture the consistency of time-resolved particle trajectory."
+                # [Paper: Multi-frame] "We... perform a fast test-time training on a machine learning model to capture the consistency of multi-frame particle trajectory."
                 for i in range(interval, pcs.shape[1], interval):
                     if i == interval:
                         # Initial frame uses standard diffusion sampling
@@ -277,7 +277,7 @@ class Trainer(object):
                     start_points = start_points + pred
                     flow_pred.append(pred)
                     points_list.append(start_points)
-                    flow_3d_.append(flow_3d[:, i-interval:i].sum(dim=1)) # 之前的flow相加
+                    flow_3d_.append(flow_3d[:, i-interval:i].sum(dim=1)) # Accumulate ground-truth flows across the interval
                 flow_pred = torch.stack(flow_pred, dim=1)
                 flow_3d = torch.stack(flow_3d_, dim=1)
                 points_list = torch.stack(points_list, dim=1)
@@ -319,7 +319,7 @@ class Trainer(object):
     def polyfit(self, data, degree=2, alpha=10.0):
         """
         [Paper: Multi-frame]
-        Implements Equation 13 for time-resolved tracking:
+        Implements Equation 13 for multi-frame tracking:
         min_{W} { || XW - Y ||^2_2 + alpha || W ||^2_2 }
         
         Args:
@@ -475,7 +475,7 @@ class Tester(object):
                     start_points = start_points + pred
                     flow_pred.append(pred)
                     points_list.append(start_points)
-                    flow_3d_.append(flow_3d[:, i-interval:i].sum(dim=1)) # 之前的flow相加
+                    flow_3d_.append(flow_3d[:, i-interval:i].sum(dim=1)) # Accumulate ground-truth flows across the interval
                 flow_pred = torch.stack(flow_pred, dim=1)
                 flow_3d = torch.stack(flow_3d_, dim=1)
                 points_list = torch.stack(points_list, dim=1)

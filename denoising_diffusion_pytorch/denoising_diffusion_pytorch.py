@@ -46,8 +46,10 @@ def linear_beta_schedule(timesteps):
 
 def cosine_beta_schedule(timesteps, s = 0.008):
     """
-    cosine schedule
-    as proposed in https://openreview.net/forum?id=-NEXDKk8gZ
+    Cosine variance schedule used in the paper.
+    Defines beta_{1:N} so that the signal-to-noise ratio decreases smoothly,
+    following the schedule proposed in https://openreview.net/forum?id=-NEXDKk8gZ.
+    Corresponds to the "predefined variance schedule beta_{1:N}" in the paper.
     """
     steps = timesteps + 1
     t = torch.linspace(0, timesteps, steps, dtype = torch.float64) / timesteps
@@ -73,6 +75,18 @@ def sigmoid_beta_schedule(timesteps, start = -3, end = 3, tau = 1, clamp_min = 1
 
 # diffusion model
 class GaussianDiffusion(nn.Module):
+    """
+    Implements the conditional diffusion model described in the paper (Eqs. 1–6).
+
+    Forward process (Eq. 1):  q(d_n | d_{n-1}) = N(d_n; sqrt(1-beta_n) d_{n-1}, beta_n I)
+    Marginal (Eq. 3):         q(d_n | d_0)     = N(d_n; sqrt(alpha_bar_n) d_0, (1-alpha_bar_n) I)
+    Reverse process (Eq. 5):  p_theta(d_{n-1} | d_n) = N(d_{n-1}; mu_theta, sigma_n^2 I)
+    Training objective (Eq. 4/6): minimize E[|| d_0 - f_theta(d_n, n, c_f) ||^2]
+
+    The scene flow d_0 plays the role of the clean data; the task-specific condition
+    c_f = [P_s; P_t] (source and target point sets) is passed via 'pcs'.
+    During inference, DDIM acceleration reduces sampling to 2 reverse steps.
+    """
     def __init__(
         self,
         model,
@@ -198,8 +212,10 @@ class GaussianDiffusion(nn.Module):
 
     def q_posterior(self, x_start, x_t, t):
         """
-        Calculates the mean and variance for the posterior q(x_{t-1} | x_t, x_0).
-        This helps define the reverse process transition p_\theta(d_{n-1} | d_n) = N(d_{n-1}; \mu_\theta, \sigma_n^2 I).
+        Calculates the mean and variance for the true posterior (Eq. 2):
+            q(d_{n-1} | d_n, d_0) = N(d_{n-1}; tilde_mu_n(d_n, d_0), tilde_beta_n I)
+        Used to parameterize the reverse process
+            p_theta(d_{n-1} | d_n) = N(d_{n-1}; mu_theta, sigma_n^2 I).
         """
         posterior_mean = (
             extract(self.posterior_mean_coef1, t, x_t.shape) * x_start +
@@ -335,9 +351,12 @@ class GaussianDiffusion(nn.Module):
 
     def p_losses(self, x_start, pcs, t, noise = None, offset_noise_strength = None):
         """
-        Calculates the training objective \mathcal{L}_\theta.
-        The goal is to predict the noise \epsilon added to the data.
-        'pcs' corresponds to the task-specific condition c_f (source point set P_s and target P_t).
+        Calculates the training objective (Eqs. 4/6):
+            L_theta = E[ || d_0 - f_theta(d_n, n, c_f) ||^2 ]
+        where d_0 is the ground-truth scene flow (x_start), d_n is the noisy
+        version produced by q_sample (Eq. 3), and c_f = pcs is the task-specific
+        condition [P_s; P_t].  The actual loss used is the robust variant from
+        Eq. 12 (see sceneflow_loss_func).
         """
         b, _, n = x_start.shape
         noise = default(noise, lambda: torch.randn_like(x_start))
@@ -370,6 +389,10 @@ class GaussianDiffusion(nn.Module):
         return loss.mean(), metrics_3d
 
     def forward(self, flow_3d, pcs, *args, **kwargs):
+        """
+        Training entry point. Samples a random diffusion timestep t ~ Uniform(0, N)
+        for each item in the batch, then computes p_losses (Eqs. 4/6).
+        """
         b, n, _, device, = *flow_3d.shape, flow_3d.device
-        t = torch.randint(0, self.num_timesteps, (b,), device=device).long() # torch.Size([B])
+        t = torch.randint(0, self.num_timesteps, (b,), device=device).long() # [B] — random timestep per sample
         return self.p_losses(flow_3d, pcs, t, *args, **kwargs)

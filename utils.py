@@ -10,8 +10,9 @@ def compute_epe_train(est_flow, batch):
     ----------
     est_flow : torch.Tensor
         Estimated flow.
-    batch : flot.datasets.generic.Batch
-        Contains ground truth flow and mask.
+    batch : dict
+        Batch dict from FluidflowDataset3D; must contain 'ground_truth'
+        with occlusion mask at index 0 and ground-truth flow at index 1.
 
     Returns
     -------
@@ -34,23 +35,29 @@ def compute_epe(est_flow, batch):
     """
     Compute EPE, accuracy and number of outliers.
 
+    Note: The ACC Strict and ACC Relax definitions here include both an
+    absolute EPE threshold AND a relative error threshold (logical OR).
+    The paper's primary evaluation metric (used in compute_epe2) uses
+    relative error only for ACC Strict/Relax.
+
     Parameters
     ----------
     est_flow : torch.Tensor
         Estimated flow.
-    batch : flot.datasets.generic.Batch
-        Contains ground truth flow and mask.
+    batch : dict
+        Batch dict from FluidflowDataset3D; must contain 'ground_truth'
+        with occlusion mask at index 0 and ground-truth flow at index 1.
 
     Returns
     -------
     EPE3D : float
-        End point error.
+        End point error (mean L2 distance over valid points).
     acc3d_strict : float
-        Strict accuracy.
+        Strict accuracy: fraction of points with EPE < 0.05 m OR relative error < 5%.
     acc3d_relax : float
-        Relax accuracy.
+        Relax accuracy: fraction of points with EPE < 0.10 m OR relative error < 10%.
     outlier : float
-        Percentage of outliers.
+        Fraction of points with EPE > 0.3 m OR relative error > 10%.
 
     """
 
@@ -77,6 +84,32 @@ def compute_epe(est_flow, batch):
     return EPE3D, acc3d_strict, acc3d_relax, outlier
 
 def compute_epe2(sf_pred, sf_gt, mask):
+    """
+    Compute EPE and evaluation metrics aligned with the paper's primary definitions.
+
+    ACC Strict and ACC Relax are defined using relative error only (no absolute EPE
+    threshold), matching Section 5.3 of the paper.
+
+    Parameters
+    ----------
+    sf_pred : np.ndarray
+        Predicted scene flow, shape [..., N, 3].
+    sf_gt : np.ndarray
+        Ground-truth scene flow, shape [..., N, 3].
+    mask : np.ndarray
+        Binary validity mask, shape [..., N]. Valid points have mask > 0.
+
+    Returns
+    -------
+    EPE3D : float
+        Mean L2 distance over valid points.
+    acc3d_strict : float
+        Fraction of valid points with relative error < 5%.
+    acc3d_relax : float
+        Fraction of valid points with relative error < 10%.
+    outlier : float
+        Fraction of valid points with EPE > 0.3 m OR relative error > 10%.
+    """
     sf_pred = sf_pred[mask > 0]
     sf_gt = sf_gt[mask > 0]
 
@@ -100,19 +133,22 @@ def compute_epe2(sf_pred, sf_gt, mask):
 
 def compute_rmse_train(est_flow, batch):
     """
-    Compute EPE during training.
+    Compute RMSE loss terms during training.
 
     Parameters
     ----------
     est_flow : torch.Tensor
         Estimated flow.
-    batch : flot.datasets.generic.Batch
-        Contains ground truth flow and mask.
+    batch : dict
+        Batch dict from FluidflowDataset3D; must contain 'ground_truth'
+        with occlusion mask at index 0 and ground-truth flow at index 1.
 
     Returns
     -------
-    epe : torch.Tensor
-        Mean EPE for current batch.
+    rmse1 : torch.Tensor
+        Mean per-point squared error (halved).
+    rmse2 : torch.Tensor
+        Mean of per-point RMS values.
 
     """
 
@@ -129,25 +165,22 @@ def compute_rmse_train(est_flow, batch):
 
 def compute_rmse(est_flow, batch):
     """
-    Compute EPE, accuracy and number of outliers.
+    Compute RMSE loss terms from a batch dict.
 
     Parameters
     ----------
     est_flow : torch.Tensor
         Estimated flow.
-    batch : flot.datasets.generic.Batch
-        Contains ground truth flow and mask.
+    batch : dict
+        Batch dict from FluidflowDataset3D; must contain 'ground_truth'
+        with occlusion mask at index 0 and ground-truth flow at index 1.
 
     Returns
     -------
-    EPE3D : float
-        End point error.
-    acc3d_strict : float
-        Strict accuracy.
-    acc3d_relax : float
-        Relax accuracy.
-    outlier : float
-        Percentage of outliers.
+    rmse1 : float
+        Mean per-point squared error (halved) over valid points.
+    rmse2 : float
+        Mean of per-point RMS values over valid points.
 
     """
 

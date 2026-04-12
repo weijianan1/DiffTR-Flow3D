@@ -8,7 +8,7 @@ import math
 
 class FluidflowDataset3D(Dataset):
     """
-    Dataset class for the synthetic time-resolved 3D fluid flow dataset, named TR-Flow3D.
+    Dataset class for the synthetic multi-frame 3D fluid flow dataset, named TR-Flow3D.
     Paper Reference: "comprising 19,500 training samples and 1,950 testing samples"
     """
     def __init__(self, npoints=2048, root='TR-Flow3D', partition='train'):
@@ -77,9 +77,9 @@ class FluidflowDataset3D(Dataset):
             pos2 = pos2[sample_idx2, :]
             flow = flow[sample_idx1, :]
 
-            # Center the point cloud around the mean of the first frame
-            # Note: The paper mentions "All particle sets are normalized to the cubic domain [0, 2pi]^3"
-            # This step performs local centering for the network input.
+            # Center both frames on the mean of pos1 before passing to the network.
+            # The dataset is pre-normalized to [0, 2π]³ (paper Section 4.1);
+            # this additional local centering improves numerical stability.
             pos1_center = np.mean(pos1, 0)
             pos1 = pos1 - pos1_center
             pos2 = pos2 - pos1_center
